@@ -11,13 +11,23 @@ This repository holds the whole product:
 | `tools/adjutor-mock/` | Local stand-in for the Adjutor Karma blacklist API |
 | `infra/` | Local infrastructure config |
 
+## Review the changes
+
+Start with the demo borrower's open loan. The confirmation shows the next debit in Lagos time, including projected fees. Cancel to leave the setting alone. After a collection, the loan page shows the result and the home page shows a notification. The second borrower has arrears.
+
+The seed intentionally contains historical incidents. See `FIXES.md` for the reconciliation query and repair decisions. `DESIGN.md` covers a rolling deploy and payment recovery. All accounts and funds are synthetic. Use demo credentials only on a shared preview.
+
 ## Quick start
 
 You need Docker with Compose v2.
 
 ```bash
-make up      # builds and starts mysql, redis, adjutor-mock, api, worker, web
-make seed    # loads the sample dataset (about 10 seconds)
+export AUTO_REPAY_ENABLED=true  # omit to test the default off state
+export PROVIDER_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+make up
+docker compose exec api npm run migrate
+make seed    # resets this local data set
+docker compose exec api npm run job -- migrate-schedules
 ```
 
 Then open http://localhost:3000 and sign in.
@@ -33,10 +43,11 @@ Every seeded user has the same password. Re-running `make seed` resets the data.
 
 ```bash
 cd api
-cp .env.example .env          # point DB_* and REDIS_URL at your own MySQL 8 and Redis
+cp .env.example .env          # set DB_*, REDIS_URL, JWT_SECRET and PROVIDER_WEBHOOK_SECRET
 npm ci
 npm run migrate
 npm run seed
+npm run job -- migrate-schedules
 npm run dev                   # http://localhost:4000
 npm run dev:worker            # in another terminal
 
@@ -45,8 +56,11 @@ node ../tools/adjutor-mock/server.mjs   # http://localhost:4010
 cd ../web
 cp .env.example .env.local
 npm ci
+npm run job -- migrate-schedules
 npm run dev                   # http://localhost:3000
 ```
+
+Auto-repay is off unless the API and worker both have `AUTO_REPAY_ENABLED=true`. Restart both after changing the flag. The job runner also accepts `npm run job -- accrue-late-fees`. Use the same ISO `CLOCK_START` for all processes when rehearsing a due date.
 
 ## Tests
 
@@ -55,6 +69,16 @@ make test
 ```
 
 or, from each package, `npm test`. API tests run against a real MySQL database named `lendsqrpay_test`, which the test setup migrates automatically. The web package uses Vitest with Testing Library.
+
+Run `npm run typecheck` and `npm run build` in both packages. The API tests truncate their own database and clear Redis database 15. Use dedicated local instances.
+
+## Database design
+
+A user owns one wallet. A transfer points to the sending and receiving wallets. Two debits (amount and fee) and one credit share its reference. Funding events use a unique provider and reference pair. A receipt records the result of a transfer retry. An independent lock row serializes each borrower and key even when historical receipts contain duplicates.
+
+A loan belongs to its borrower and wallet. Each repayment links the loan to a ledger debit by reference. The schedule stores at most six installments. One row in `loan_fee_days` explains a daily charge. The key is loan, installment number and Lagos date.
+
+`auto_repay` stores one indexed next slot per loan. `auto_attempts` stores the outcome and, when money moved, the repayment reference. The same row powers the timeline and the borrower's notification. A second delivery queue would need its own retry policy.
 
 ## Sample data
 
@@ -124,7 +148,7 @@ These are rules the rest of the business relies on. Changes must keep them true.
 
 **Compliance.** We must never lend to an identity that Karma blacklists. A Karma result older than one hour must not be used for a lending decision. Signup must respond within 5 seconds.
 
-**Funding webhook.** The collections provider signs every call with `X-Provider-Signature: sha512=<hex>`, an HMAC-SHA512 of the raw request body keyed with `PROVIDER_WEBHOOK_SECRET`. It retries any non-2xx response for up to 24 hours.
+**Funding webhook.** Unsigned events are rejected. The collections provider signs every call with `X-Provider-Signature: sha512=<hex>`, an HMAC-SHA512 of the raw request body keyed with `PROVIDER_WEBHOOK_SECRET`. It retries any non-2xx response for up to 24 hours.
 
 **Migrations.** Migrations run against live production data during deploys, while the previous version of the API is still serving traffic. Migrations that may only run once the previous version is fully drained go in files whose name contains `_contract_`; the pipeline runs those in a separate, later step.
 
@@ -145,6 +169,9 @@ All endpoints except `/auth/*`, `/health/*` and `/webhooks/*` need `Authorizatio
 | `POST` | `/loans` | `{ principal, tenureMonths }`; disburses into the wallet |
 | `GET` | `/loans/:id` | Loan with its repayment schedule |
 | `POST` | `/loans/:id/repayments` | `{ amount }`; debits the wallet |
+| `PUT` | `/loans/:id/auto-repay` | Boolean `enabled`. Returns the setting and next debit or null |
+| `GET` | `/loans/:id/auto-repay/attempts` | Most recent attempt first |
+| `GET` | `/notifications` | Signed-in borrower's collection notices |
 | `POST` | `/webhooks/funding` | Called by the collections provider when a wallet is funded |
 | `GET` | `/health/live`, `/health/ready` | Probes |
 
@@ -170,3 +197,38 @@ DB_NAME=lendsqrpay_bench AUTO_REPAY_ENABLED=true npm run bench
 ```
 
 On a Mac with Node 22.14 and MySQL 8.4 in Colima, two independent processes took **88.93 seconds** for 20,000 funded, single-installment loans due at 08:00 Lagos time. The timer includes process startup and collection, excludes fixture generation, and uses elapsed time while the business clock stays frozen. The workers completed 10,948 and 9,052 collections. SQL verified 20,000 attempts, debit entries, receipts, empty wallets and closed loans. This measures the due queue with no other traffic. Repeat under mixed funding and manual repayment traffic before sizing production.
+
+## Run the assessment stack
+
+Use a fresh checkout on a host with Docker Compose. Keep the environment file and database CA on that host. Do not run the seed command on an existing installation. The two APIs share a signing key, MySQL and Redis. Nginx distributes dashboard requests across them. Two workers poll the same due queue every five seconds.
+
+```bash
+export COMPOSE_FILE=compose.assessment.yml
+umask 077
+test ! -e .env || exit 1
+for name in DB_PASSWORD MYSQL_ROOT_PASSWORD JWT_SECRET PROVIDER_WEBHOOK_SECRET
+do
+  printf '%s=%s\n' "$name" "$(openssl rand -hex 32)"
+done > .env
+printf 'AUTO_REPAY_ENABLED=true\n' >> .env
+
+docker compose build api1 web karma
+docker compose up -d --wait mysql redis karma
+docker compose exec -T mysql cat /var/lib/mysql/ca.pem > mysql-ca.pem
+chmod 644 mysql-ca.pem
+docker compose run --rm --no-deps api1 node dist/db/migrate.js latest
+docker compose run --rm --no-deps api1 node dist/db/seeds/run.js
+docker compose run --rm --no-deps api1 node dist/jobs/run.js migrate-schedules
+docker compose run --rm --no-deps api1 node dist/db/migrate.js contract
+docker compose up -d --wait --no-build
+docker compose ps
+```
+
+No database or API ports are published. To share a temporary HTTPS preview of the web container, run the following commands. A reconnect may change the hostname. Stop the preview service when review ends.
+
+```bash
+docker compose --profile preview up -d --build --no-deps preview
+docker compose --profile preview logs preview
+```
+
+The API readiness probe checks MySQL and Redis. A worker writes a heartbeat after a successful database query. If you replace the API containers, restart the gateway so it resolves the new addresses. For an existing deployment, follow the staged rollout in `DESIGN.md`.
