@@ -1,0 +1,80 @@
+x-app: &app
+  image: ${COMPOSE_PROJECT_NAME}-server:local
+  restart: unless-stopped
+  mem_limit: 256m
+  environment:
+    NODE_ENV: production
+    DB_HOST: mysql
+    DB_PASSWORD: ${DB_PASSWORD:?}
+    JWT_SECRET: ${JWT_SECRET:?}
+    PROVIDER_WEBHOOK_SECRET: ${PROVIDER_WEBHOOK_SECRET:?}
+    REDIS_URL: redis://redis:6379
+    ADJUTOR_BASE_URL: http://karma:4010/v2
+    AUTO_REPAY_ENABLED: ${AUTO_REPAY_ENABLED:-false}
+    CLOCK_START: ${CLOCK_START:-}
+  command: ["node","dist/server.js"]
+  depends_on:
+    mysql: { condition: service_healthy }
+    redis: { condition: service_started }
+    karma: { condition: service_started }
+
+x-worker: &worker
+  <<: *app
+  command: ["npm","run","start:worker"]
+  healthcheck: { disable: true }
+  stop_grace_period: 45s
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      MYSQL_USER: lendsqrpay
+      MYSQL_DATABASE: lendsqrpay
+      MYSQL_PASSWORD: ${DB_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+    command: ["--default-time-zone=+00:00","--innodb-buffer-pool-size=128M","--binlog-expire-logs-seconds=86400"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","127.0.0.1"]
+      interval: 5s
+      retries: 30
+      timeout: 4s
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 96m
+  karma:
+    build: ./tools/adjutor-mock
+    restart: unless-stopped
+    mem_limit: 96m
+  api1:
+    <<: *app
+    build: ./api
+  api2: *app
+  worker1: *worker
+  worker2: *worker
+  gateway:
+    image: nginx:alpine
+    restart: unless-stopped
+    volumes: ["./infra/assessment.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      api1: { condition: service_healthy }
+      api2: { condition: service_healthy }
+  web:
+    build: ./web
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      API_URL: http://gateway:8080
+      HOSTNAME: 0.0.0.0
+    depends_on: [gateway]
+  preview:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["preview"]
+    command: ["tunnel","--no-autoupdate","--protocol","http2","--url","http://web:3000"]
+    depends_on: [web]
+volumes:
+  mysql-data:
