@@ -60,3 +60,9 @@ MySQL rolls back the victim. Match failed request IDs and provider retries to po
 Repeating the same rounded split changed the total. Compute interest with decimal half-up rounding, then split in integer kobo. The final payment takes the remainder for principal and total. Changing the loan total to fit the schedule would change the agreement.
 
 The original seed had 535 active, 626 overdue and 327 closed schedules off by up to two kobo. Compare the sum of scheduled amounts with the signed total. For open loans reconcile payments to receipts, leave earlier installments intact and apply the difference to the final unpaid balance under lock. Review closed accounts separately and refund verified excess payments. Never reopen a closed loan over a rounding error.
+
+## LP-105 · Transaction timeouts
+
+History scanned the ledger, sorted matching rows, then ran an owner lookup per counterparty. The wallet, timestamp and ID index supports both sort directions and the exact count. Two left joins preserve entries without a counterparty. Cursor-only pagination would break mobile v3.
+
+On the 50,000-row seed, EXPLAIN for wallet 1 at offset 500 changed from a full scan with filesort (49,939 estimated rows) to a backward index scan (833 estimated rows). A 50-transfer page took 52 queries before and takes two now. Deep offsets still cost work. Monitor the online index build and replica lag. No data repair is needed.

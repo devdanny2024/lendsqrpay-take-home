@@ -39,12 +39,21 @@ export interface LedgerPageQuery {
 
 export async function listLedgerEntries({ walletId, page, limit, sort }: LedgerPageQuery) {
   const rows = await db<LedgerEntryRow>('ledger_entries as le')
+    .leftJoin('wallets as w', 'w.id', 'le.counterparty_wallet_id')
+    .leftJoin('users as u', 'u.id', 'w.user_id')
     .where('le.wallet_id', walletId)
     .orderBy('le.created_at', sort)
     .orderBy('le.id', sort)
     .limit(limit)
     .offset((page - 1) * limit)
-    .select(
+    .select<(LedgerEntryRow & {
+      account_number: string | null;
+      first_name: string | null;
+      last_name: string | null;
+    })[]>(
+      'w.account_number',
+      'u.first_name',
+      'u.last_name',
       'le.id',
       'le.direction',
       'le.amount',

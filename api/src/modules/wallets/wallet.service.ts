@@ -30,7 +30,6 @@ export async function getWalletTransactions(user: AuthenticatedUser, query: Tran
 
   const items = [];
   for (const row of rows) {
-    const counterparty = row.counterparty_wallet_id ? await findWalletOwner(row.counterparty_wallet_id) : undefined;
     items.push({
       id: row.id,
       direction: row.direction,
@@ -38,8 +37,8 @@ export async function getWalletTransactions(user: AuthenticatedUser, query: Tran
       category: row.category,
       reference: row.reference,
       narration: row.narration,
-      counterparty: counterparty
-        ? { name: `${counterparty.first_name} ${counterparty.last_name}`, accountNumber: counterparty.account_number }
+      counterparty: row.account_number
+        ? { name: `${row.first_name} ${row.last_name}`, accountNumber: row.account_number }
         : null,
       createdAt: row.created_at,
     });
