@@ -33,6 +33,22 @@ describe('loans', () => {
     expect(await db('ledger_entries')).toHaveLength(1);
   });
 
+  it('checks the registered phone as well as the email before lending', async () => {
+    const { checkKarma } = await import('../../src/integrations/adjutor/karma.client');
+    const borrower = await createUserWithWallet();
+    const { phone } = await db('users').where({ id: borrower.user.id }).first();
+    vi.mocked(checkKarma).mockResolvedValueOnce({
+      identity: borrower.user.email, blacklisted: false, checkedAt: new Date().toISOString(), reason: null,
+    }).mockResolvedValueOnce({
+      identity: phone, blacklisted: true, checkedAt: new Date().toISOString(), reason: 'default',
+    });
+    const res = await request(app).post('/loans').set('Authorization', `Bearer ${borrower.token}`)
+      .send({ principal: 20000, tenureMonths: 1 });
+    vi.mocked(checkKarma).mockReset();
+    expect(res.status).toBe(403);
+    expect(await db('loans')).toHaveLength(0);
+  });
+
   it('disburses an approved loan into the wallet', async () => {
     const borrower = await createUserWithWallet(0);
 
