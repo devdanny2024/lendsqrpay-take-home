@@ -157,3 +157,16 @@ All endpoints except `/auth/*`, `/health/*` and `/webhooks/*` need `Authorizatio
 | adjutor-mock | 4010 | `POST /__control/latency {"ms": 2000}` changes response time, `POST /__control/mode {"mode": "ok" \| "error" \| "hang"}` simulates outages, `POST /__control/blacklist {"identity": "..."}` blacklists someone. `fraud@example.ng` and `08099999999` start blacklisted |
 | mysql | 3306 | user `lendsqrpay` / `lendsqrpay`, root `root` |
 | redis | 6378 | |
+
+## Measuring the morning run
+
+Use a fresh database ending in `_bench`. The script refuses to seed a database that already contains users. From the repository root, with local Compose MySQL running, run these commands once.
+
+```bash
+docker compose exec mysql mysql -uroot -proot -e "CREATE DATABASE lendsqrpay_bench; GRANT ALL ON lendsqrpay_bench.* TO 'lendsqrpay'@'%';"
+cd api
+DB_NAME=lendsqrpay_bench npm run migrate
+DB_NAME=lendsqrpay_bench AUTO_REPAY_ENABLED=true npm run bench
+```
+
+On a Mac with Node 22.14 and MySQL 8.4 in Colima, two independent processes took **88.93 seconds** for 20,000 funded, single-installment loans due at 08:00 Lagos time. The timer includes process startup and collection, excludes fixture generation, and uses elapsed time while the business clock stays frozen. The workers completed 10,948 and 9,052 collections. SQL verified 20,000 attempts, debit entries, receipts, empty wallets and closed loans. This measures the due queue with no other traffic. Repeat under mixed funding and manual repayment traffic before sizing production.

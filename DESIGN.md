@@ -15,3 +15,9 @@ The old API reads `amount`, `amountPaid` and `total_repayable`. They include fee
 ## Finance
 
 Filter `loan_fee_days` by loan and installment, ordered by Lagos business day. Each row records unpaid principal, cap, charge and rule version. For v1, divide unpaid kobo by 200, round half up and take the smaller of that and the remaining cap. The cap is one fifth of the original installment, rounded once. Sum the rows to check `lateFee`. Each day has a unique key and commits with the updated schedule.
+
+## Exactly-once collection
+
+The worker reads a due slot, locks wallet, loan and plan in that order, then checks the slot again. A unique loan and slot pair identifies one attempt. Debit, ledger entry, receipt, allocation, next slot and notification commit together. The notification is a view of the attempt itself. A crash before commit rolls back the entire payment. After commit another worker sees a different slot. An opt-out waits behind a running debit. A manual request that waited behind a payment gets a conflict if the amount paid changed.
+
+One slot covers all installments due by that date. A missed poll catches up once, then schedules the next available window. Before rolling out to 40,000 borrowers, partition the queue by wallet so workers spend less time waiting on the same rows. Keep the transaction and unique key as the safety net.
