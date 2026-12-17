@@ -7,8 +7,8 @@ import { insertLedgerEntries } from '../wallets/ledger.repository';
 import {
   creditWallet,
   findWalletByAccountNumber,
-  lockWalletById,
   setWalletBalance,
+  type WalletRow,
 } from '../wallets/wallet.repository';
 import { calculateTransferFee } from './fees';
 import type { CreateTransferInput } from './transfer.schemas';
@@ -30,7 +30,16 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
   const narration = input.narration || null;
 
   return db.transaction(async (trx) => {
-    const sender = await lockWalletById(user.walletId, trx);
+    const account = await findWalletByAccountNumber(input.accountNumber, trx);
+    if (!account) throw new NotFoundError('Recipient account');
+
+    // Opposite transfers must acquire both rows in the same order.
+    const wallets = await trx<WalletRow>('wallets')
+      .whereIn('id', [user.walletId, account.id])
+      .orderBy('id')
+      .forUpdate();
+    const sender = wallets.find((w) => w.id === user.walletId);
+    const receiver = wallets.find((w) => w.id === account.id);
     if (!sender) {
       throw new NotFoundError('Wallet');
     }
@@ -38,7 +47,6 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
       throw new BusinessRuleError('WALLET_FROZEN', 'Your wallet is not active');
     }
 
-    const receiver = await findWalletByAccountNumber(input.accountNumber, trx);
     if (!receiver || receiver.status !== 'active') {
       throw new NotFoundError('Recipient account');
     }
@@ -46,15 +54,15 @@ export async function createTransfer(user: AuthenticatedUser, input: CreateTrans
       throw new BusinessRuleError('SELF_TRANSFER', 'You cannot transfer to your own wallet');
     }
 
-    const totalDebit = input.amount + fee;
+    const totalDebit = roundMoney(input.amount + fee);
     if (sender.balance < totalDebit) {
       throw new BusinessRuleError('INSUFFICIENT_FUNDS', 'Your balance is too low for this transfer');
     }
 
     const reference = generateReference('TRF');
-    const balanceAfter = sender.balance - totalDebit;
+    const balanceAfter = roundMoney(sender.balance - totalDebit);
 
-    await creditWallet(receiver.id, input.amount);
+    await creditWallet(receiver.id, input.amount, trx);
     await setWalletBalance(sender.id, balanceAfter, trx);
 
     await insertLedgerEntries(

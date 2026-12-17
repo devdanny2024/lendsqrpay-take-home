@@ -5,3 +5,22 @@
 A query parameter overrode the wallet in the signed token. The same endpoint also copied unvalidated sort text into SQL. Both the rows and the count now use the signed wallet, and Knex orders by two fixed columns in either direction. Ignoring the extra parameter also avoids revealing whether another wallet exists.
 
 No balances changed. Preserve request logs, compare requested wallet IDs to authenticated owners, and investigate mismatches with the privacy team. A successful read cannot be undone.
+
+## LP-101 · Money left behind on rollback
+
+The recipient credit ran on a separate connection. A failed transfer could leave spendable money with no ledger entry. Even on success, debiting a fractional fee and rounding the ledger separately could leave a kobo behind.
+
+Lock both wallets in ID order, round the fee once and commit both balance changes with all three entries. A compensating debit would leave a window to spend the credit and could itself fail. This query includes wallets with no entries. A positive difference means the wallet shows too much.
+
+```sql
+SELECT w.id, w.balance,
+       COALESCE(SUM(CASE WHEN e.direction = 'credit' THEN e.amount ELSE -e.amount END), 0) AS ledger,
+       w.balance - COALESCE(SUM(CASE WHEN e.direction = 'credit' THEN e.amount ELSE -e.amount END), 0) AS difference
+FROM wallets w LEFT JOIN ledger_entries e ON e.wallet_id = w.id
+GROUP BY w.id, w.balance
+HAVING difference <> 0;
+```
+
+Run on a consistent snapshot. Compare outliers with transfer receipts and provider statements. Lock and recheck each wallet before correcting its cached balance from a verified ledger. Record the before and after amounts. Escalate spent credits and missing movements to Finance for an approved adjustment.
+
+The 50,000-entry seed returned nine wallets with a combined excess of NGN 18,450.00. Seven had no ledger entries.
