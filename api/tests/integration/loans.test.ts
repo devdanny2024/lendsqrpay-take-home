@@ -2,6 +2,7 @@ import request from 'supertest';
 import { vi } from 'vitest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/knex';
+import { clock } from '../../src/lib/clock';
 import { markOverdueLoans } from '../../src/jobs/mark-overdue-loans';
 import { closeConnections, createUserWithWallet, resetDatabase, walletBalance } from '../helpers/factories';
 
@@ -107,6 +108,22 @@ describe('loans', () => {
 
     const res = await request(app).get(`/loans/${loan.body.data.id}`).set('Authorization', `Bearer ${stranger.token}`);
     expect(res.status).toBe(404);
+  });
+
+  it('gives a borrower the entire Lagos due date before the sweep', async () => {
+    const { token } = await createUserWithWallet();
+    try {
+      clock.freeze(new Date('2024-12-31T23:30Z'));
+      const loan = await request(app).post('/loans').set('Authorization', `Bearer ${token}`)
+        .send({ principal: 20000, tenureMonths: 1 });
+      expect(loan.body.data.nextDueDate).toBe('2025-02-01');
+      clock.freeze(new Date('2025-02-01T22:59:59.999Z'));
+      expect(await markOverdueLoans()).toBe(0);
+      clock.freeze(new Date('2025-02-01T23:00:00Z'));
+      expect(await markOverdueLoans()).toBe(1);
+    } finally {
+      clock.unfreeze();
+    }
   });
 
   it('marks loans overdue after their due date', async () => {
