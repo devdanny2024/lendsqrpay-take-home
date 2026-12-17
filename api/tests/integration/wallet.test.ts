@@ -44,6 +44,27 @@ describe('wallet endpoints', () => {
     expect(res.body.meta).toEqual({ page: 1, limit: 10, total: 25, pages: 3 });
   });
 
+  it('keeps a second wallet out of both results and totals', async () => {
+    const owner = await createUserWithWallet();
+    const other = await createUserWithWallet();
+    await db('ledger_entries').insert({
+      wallet_id: other.user.walletId, direction: 'credit', amount: 700, category: 'funding', reference: 'private',
+    });
+
+    const res = await request(app).get('/wallet/transactions')
+      .query({ walletId: other.user.walletId }).set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.meta.total).toBe(0);
+  });
+
+  it('accepts only ascending and descending order', async () => {
+    const owner = await createUserWithWallet();
+    const res = await request(app).get('/wallet/transactions?sort=sideways')
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(422);
+  });
+
   it('rejects requests without a token', async () => {
     const res = await request(app).get('/wallet/transactions');
     expect(res.status).toBe(401);
