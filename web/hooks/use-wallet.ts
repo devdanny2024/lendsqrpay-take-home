@@ -20,7 +20,7 @@ export function useTransactions(page: number, limit = 10) {
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       api.get<{ data: Transaction[]; meta: Pagination }>(
-        `/wallet/transactions?walletId=${session?.walletId}&page=${page}&limit=${limit}&sort=desc`,
+        `/wallet/transactions?page=${page}&limit=${limit}&sort=desc`,
         { signal },
       ),
   });

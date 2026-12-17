@@ -66,3 +66,11 @@ The original seed had 535 active, 626 overdue and 327 closed schedules off by up
 History scanned the ledger, sorted matching rows, then ran an owner lookup per counterparty. The wallet, timestamp and ID index supports both sort directions and the exact count. Two left joins preserve entries without a counterparty. Cursor-only pagination would break mobile v3.
 
 On the 50,000-row seed, EXPLAIN for wallet 1 at offset 500 changed from a full scan with filesort (49,939 estimated rows) to a backward index scan (833 estimated rows). A 50-transfer page took 52 queries before and takes two now. Deep offsets still cost work. Monitor the online index build and replica lag. No data repair is needed.
+
+## LP-107 · A stale dashboard
+
+Every detail page shared one query key, and a repayment left cached balances untouched. Each loan now has its own key. After payment the client cancels older reads, uses the returned loan and refreshes the wallet, loan list and transaction pages. A reload alone would still allow the wrong loan to flash on navigation.
+
+Clear cached data on sign-in. This was a display issue. Review any repeated payments made while the balance looked stale against the ledger.
+
+All ten tickets have regression coverage. The repair steps above describe production follow-up, not writes to customer accounts.
