@@ -30,3 +30,9 @@ The 50,000-entry seed returned nine wallets with a combined excess of NGN 18,450
 Two requests could both miss the receipt, and a crash after a successful debit left no receipt at all. A MySQL row per borrower and key gives concurrent requests an immediate 409 through `NOWAIT`. The transfer and receipt commit together. A savepoint lets us replay validation and business errors for 24 hours without saving server failures. A process-local lock would miss requests that land on another API. The separate lock table tolerates duplicate historical receipts.
 
 Drain the old transfer route before switching traffic. Compare repeated keys and matching transfers with the borrower and Finance. Reverse confirmed duplicates with linked ledger entries, including the fee. Keep the original history.
+
+## LP-108 · Concurrent approvals
+
+Each application checked for open loans before waiting for the wallet. Four callers could all see an empty result. The wallet exists before the first loan, so locking it before the first read serializes approvals across API instances. A unique index on borrower and status would reject repeated closed loans and allow one active plus one overdue loan.
+
+Group active and overdue loans by user and investigate counts above one. Review each disbursement and repayments with Risk before agreeing a reversal or consolidation. Keep the original ledger and suspend duplicate collection during review.
