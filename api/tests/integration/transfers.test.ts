@@ -9,6 +9,23 @@ describe('POST /wallet/transfers', () => {
   beforeEach(resetDatabase);
   afterAll(closeConnections);
 
+  it('rolls back the recipient credit if the transfer insert fails', async () => {
+    const sender = await createUserWithWallet(20000);
+    const receiver = await createUserWithWallet();
+    await db.raw("ALTER TABLE transfers ADD CONSTRAINT reject_transfer CHECK (amount <> 18450)");
+    try {
+      const res = await request(app).post('/wallet/transfers')
+        .set('Authorization', `Bearer ${sender.token}`).set('Idempotency-Key', 'rollback-123')
+        .send({ accountNumber: receiver.accountNumber, amount: 18450 });
+      expect(res.status).toBe(500);
+      expect(await walletBalance(receiver.user.walletId)).toBe(0);
+      expect(await walletBalance(sender.user.walletId)).toBe(20000);
+      expect(await db('ledger_entries')).toHaveLength(0);
+    } finally {
+      await db.raw('ALTER TABLE transfers DROP CHECK reject_transfer');
+    }
+  });
+
   it('moves money between wallets and charges a fee', async () => {
     const sender = await createUserWithWallet(20_000);
     const receiver = await createUserWithWallet(0);
