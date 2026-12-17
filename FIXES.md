@@ -24,3 +24,9 @@ HAVING difference <> 0;
 Run on a consistent snapshot. Compare outliers with transfer receipts and provider statements. Lock and recheck each wallet before correcting its cached balance from a verified ledger. Record the before and after amounts. Escalate spent credits and missing movements to Finance for an approved adjustment.
 
 The 50,000-entry seed returned nine wallets with a combined excess of NGN 18,450.00. Seven had no ledger entries.
+
+## LP-102 · A second tap
+
+Two requests could both miss the receipt, and a crash after a successful debit left no receipt at all. A MySQL row per borrower and key gives concurrent requests an immediate 409 through `NOWAIT`. The transfer and receipt commit together. A savepoint lets us replay validation and business errors for 24 hours without saving server failures. A process-local lock would miss requests that land on another API. The separate lock table tolerates duplicate historical receipts.
+
+Drain the old transfer route before switching traffic. Compare repeated keys and matching transfers with the borrower and Finance. Reverse confirmed duplicates with linked ledger entries, including the fee. Keep the original history.
