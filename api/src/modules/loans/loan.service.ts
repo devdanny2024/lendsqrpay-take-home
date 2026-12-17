@@ -27,8 +27,10 @@ export async function getLoan(user: AuthenticatedUser, loanId: number) {
 }
 
 export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanInput) {
-  const karma = await checkKarma(user.email);
-  if (karma.blacklisted) {
+  const borrower = await db('users').where({ id: user.id }).first('email', 'phone');
+  if (!borrower) throw new NotFoundError('Borrower');
+  const checks = await Promise.all([checkKarma(borrower.email), checkKarma(borrower.phone)]);
+  if (checks.some((result) => result.blacklisted)) {
     throw new ForbiddenError('We are unable to offer you a loan at this time');
   }
 

@@ -36,3 +36,9 @@ Drain the old transfer route before switching traffic. Compare repeated keys and
 Each application checked for open loans before waiting for the wallet. Four callers could all see an empty result. The wallet exists before the first loan, so locking it before the first read serializes approvals across API instances. A unique index on borrower and status would reject repeated closed loans and allow one active plus one overdue loan.
 
 Group active and overdue loans by user and investigate counts above one. Review each disbursement and repayments with Risk before agreeing a reversal or consolidation. Keep the original ledger and suspend duplicate collection during review.
+
+## LP-109 · Karma outages
+
+Requests had no deadline and the process kept every identity forever. Lending also checked only the email. Both paths now check phone and email in parallel with a 3.2 second cancellation deadline. Only the provider's explicit no-match response clears an identity. Fresh checks cost another lookup but avoid stale approvals across processes. A timeout that only stops waiting would still leave sockets open.
+
+Review loans approved from old results or with an unchecked phone. Compare decisions to historical blacklist data with Compliance. An outage now returns a retryable 503 and writes no loan or account.
