@@ -6,9 +6,23 @@ import type { Instalment } from '@/lib/types';
 
 export function RepaymentSchedule({ schedule }: { schedule: Instalment[] }) {
   return (
-    <section className="rounded-2xl border">
+    <section className="min-w-0 rounded-2xl border">
       <h2 className="px-6 pt-5 pb-2 text-base font-semibold">Repayment schedule</h2>
-      <div className="px-3 pb-3">
+      <ol className="divide-y px-6 pb-2 sm:hidden">
+        {schedule.map(row => (
+          <li key={row.number} className="grid gap-2 py-4 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <time dateTime={row.dueDate}>{formatDate(row.dueDate)}</time>
+              <InstalmentStatusBadge instalment={row} />
+            </div>
+            <p><Money amount={row.amountPaid} /> of <Money amount={row.amount} /> paid</p>
+            {!!row.lateFee && <p className="text-xs text-muted-foreground">
+              Includes <Money amount={row.lateFee} /> late fee
+            </p>}
+          </li>
+        ))}
+      </ol>
+      <div className="hidden px-3 pb-3 sm:block">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">

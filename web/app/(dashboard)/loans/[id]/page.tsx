@@ -35,8 +35,8 @@ export default function LoanDetailPage({ params }: { params: Promise<{ id: strin
         <>
           <PageHeader title={`${formatNaira(loan.principal)} loan`} description={`Total to repay ${formatNaira(loan.totalRepayable)}`} />
           <LoanOverview loan={loan} />
-          <div className="grid items-start gap-8 lg:grid-cols-[1fr_340px]">
-            <div className="grid min-w-0 gap-6">
+          <div className="grid min-w-0 grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid min-w-0 grid-cols-1 gap-6">
               {loan.autoRepay && <AutoRepay key={loan.id} loanId={loan.id} plan={loan.autoRepay} closed={loan.status === 'closed'} />}
               <RepaymentSchedule schedule={loan.schedule} />
             </div>
