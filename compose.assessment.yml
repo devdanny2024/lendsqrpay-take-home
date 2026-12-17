@@ -2,9 +2,11 @@ x-app: &app
   image: ${COMPOSE_PROJECT_NAME}-server:local
   restart: unless-stopped
   mem_limit: 256m
+  volumes: ["./mysql-ca.pem:/app/mysql-ca.pem:ro"]
   environment:
     NODE_ENV: production
     DB_HOST: mysql
+    DB_CA_PATH: /app/mysql-ca.pem
     DB_PASSWORD: ${DB_PASSWORD:?}
     JWT_SECRET: ${JWT_SECRET:?}
     PROVIDER_WEBHOOK_SECRET: ${PROVIDER_WEBHOOK_SECRET:?}

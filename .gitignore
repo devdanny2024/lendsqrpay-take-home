@@ -9,3 +9,4 @@ coverage
 next-env.d.ts
 *.tsbuildinfo
 dump.rdb
+mysql-ca.pem

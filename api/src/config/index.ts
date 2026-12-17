@@ -7,6 +7,7 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
+  DB_CA_PATH: z.string().optional(),
   DB_HOST: z.string().default('127.0.0.1'),
   DB_PORT: z.coerce.number().int().positive().default(3306),
   DB_USER: z.string().default('lendsqrpay'),
@@ -46,6 +47,7 @@ export const config = {
   corsOrigins: env.CORS_ORIGINS.split(',').map((origin) => origin.trim()),
   db: {
     host: env.DB_HOST,
+    caPath: env.DB_CA_PATH,
     port: env.DB_PORT,
     user: env.DB_USER,
     password: env.DB_PASSWORD,

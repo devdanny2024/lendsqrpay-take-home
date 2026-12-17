@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import knex, { Knex } from 'knex';
 import { config } from '../config';
 
@@ -14,6 +15,7 @@ export function createKnexConfig(overrides: Partial<Knex.MySql2ConnectionConfig>
       decimalNumbers: true,
       supportBigNumbers: true,
       charset: 'utf8mb4',
+      ssl: config.db.caPath ? { ca: readFileSync(config.db.caPath, 'utf8'), rejectUnauthorized: true } : undefined,
       allowPublicKeyRetrieval: !config.isProduction,
       ...overrides,
     } as Knex.MySql2ConnectionConfig,
