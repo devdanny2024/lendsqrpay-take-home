@@ -1,3 +1,5 @@
+import { applyFees } from '../../jobs/accrue-late-fees';
+import { splitPaid } from '../loans/allocation';
 import { toDateString } from '../../lib/dates';
 import { sumMoney } from '../../lib/money';
 import { parseSchedule } from '../loans/loan.presenter';
@@ -32,5 +34,8 @@ export function nextSlot(loan: LoanRow, now: Date, last?: Date) {
 }
 
 export function preview(loan: LoanRow, at: Date | null) {
-  return at ? { at: at.toISOString(), amount: dueAt(loan, at) } : null;
+  if (!at) return null;
+  const schedule = parseSchedule(loan.schedule).map(splitPaid);
+  applyFees(loan.id, schedule, toDateString(at));
+  return { at: at.toISOString(), amount: dueAt({ ...loan, schedule }, at) };
 }

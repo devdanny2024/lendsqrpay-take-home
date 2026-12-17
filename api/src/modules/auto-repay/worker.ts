@@ -40,7 +40,7 @@ async function collect(candidate: Plan, options: Options) {
         amount_attempted: amount, amount_collected: paid, result, reason,
       });
     }
-    const next = nextSlot(loan, at, slot);
+    const next = nextSlot(loan, at, at);
     await trx('auto_repay').where({ loan_id: loan.id }).update({ next_at: next, enabled: Boolean(next) });
     return amount > 0;
   });

@@ -13,6 +13,35 @@ function tomorrow(day: string) {
   return new Date(parseDateString(day).getTime() + DAY).toISOString().slice(0, 10);
 }
 
+export function applyFees(loanId: number, schedule: ReturnType<typeof splitPaid>[], today: string) {
+  const entries = [];
+  let added = 0;
+  for (const row of schedule) {
+    if (row.status === 'paid' || row.dueDate >= today) continue;
+    const unpaid = toKobo(row.principal) - toKobo(row.principalPaid);
+    const daily = Math.round(unpaid / 200);
+    let accrued = toKobo(row.lateFee);
+    const cap = Math.round((toKobo(row.amount) - accrued) / 5);
+    if (daily <= 0 || accrued >= cap) continue;
+    let day = tomorrow(row.feeThrough ?? row.dueDate);
+    while (day <= today && accrued < cap) {
+      const fee = Math.min(cap - accrued, daily);
+      entries.push({
+        loan_id: loanId, instalment: row.number, business_day: day, rule: 'v1-50bp-daily-20pct-cap',
+        unpaid_principal: fromKobo(unpaid), cap: fromKobo(cap), fee: fromKobo(fee),
+      });
+      added += fee;
+      accrued += fee;
+      row.amount = fromKobo(toKobo(row.amount) + fee);
+      row.lateFee = fromKobo(accrued);
+      row.feeThrough = day;
+      day = tomorrow(day);
+    }
+  }
+
+  return { entries, added };
+}
+
 // The caller holds the loan lock. Keep the old API's totals inclusive of fees.
 export async function accrueLocked(trx: Knex.Transaction, loan: LoanRow, at: Date, migrate = false) {
   if (loan.status === 'closed') return 0;
@@ -31,31 +60,7 @@ export async function accrueLocked(trx: Knex.Transaction, loan: LoanRow, at: Dat
   last.principal = fromKobo(toKobo(last.principal) + capital);
   last.interest = fromKobo(toKobo(last.interest) + remainder - capital);
 
-  const entries = [];
-  let added = 0;
-  for (const row of schedule) {
-    if (row.status === 'paid' || row.dueDate >= today) continue;
-    const unpaid = toKobo(row.principal) - toKobo(row.principalPaid);
-    const daily = Math.round(unpaid / 200);
-    let accrued = toKobo(row.lateFee);
-    const cap = Math.round((toKobo(row.amount) - accrued) / 5);
-    if (daily <= 0 || accrued >= cap) continue;
-    let day = tomorrow(row.feeThrough ?? row.dueDate);
-    while (day <= today && accrued < cap) {
-      const fee = Math.min(cap - accrued, daily);
-      entries.push({
-        loan_id: loan.id, instalment: row.number, business_day: day, rule: 'v1-50bp-daily-20pct-cap',
-        unpaid_principal: fromKobo(unpaid), cap: fromKobo(cap), fee: fromKobo(fee),
-      });
-      added += fee;
-      accrued += fee;
-      row.amount = fromKobo(toKobo(row.amount) + fee);
-      row.lateFee = fromKobo(accrued);
-      row.feeThrough = day;
-      day = tomorrow(day);
-    }
-  }
-
+  const { entries, added } = applyFees(loan.id, schedule, today);
   if (!migrate && !entries.length && !remainder && !capital) return 0;
   for (let i = 0; i < entries.length; i += 500) {
     await trx('loan_fee_days').insert(entries.slice(i, i + 500));
