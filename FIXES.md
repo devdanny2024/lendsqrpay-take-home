@@ -48,3 +48,9 @@ Review loans approved from old results or with an unchecked phone. Compare decis
 The API treated a due date as midnight UTC and the sweep compared it to the database wall clock. Origination also used the UTC date. Both paths now compare calendar dates in Africa/Lagos using the application clock. This keeps the sweep index usable and lets staging replay month-end without changing the database timezone.
 
 Recompute open statuses from the first unpaid due date. Check disbursements in the first Lagos hour against signed schedules. Correct early notices, reverse premature charges with Finance and reissue affected reports.
+
+## LP-110 · Salary-day deadlocks
+
+A manual repayment locked the loan first while a salary credit locked the wallet first. Each could wait on the other. Both now lock wallet then loan. The funding index narrows the rows MySQL examines for arrears. Blind retries would still expose borrowers to the same deadlock at peak time.
+
+MySQL rolls back the victim. Match failed request IDs and provider retries to posted ledger entries and repayment references. Reconcile missing credits with the provider and review duplicate manual retries before reversing anything.
