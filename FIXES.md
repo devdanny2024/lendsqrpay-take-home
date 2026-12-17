@@ -54,3 +54,9 @@ Recompute open statuses from the first unpaid due date. Check disbursements in t
 A manual repayment locked the loan first while a salary credit locked the wallet first. Each could wait on the other. Both now lock wallet then loan. The funding index narrows the rows MySQL examines for arrears. Blind retries would still expose borrowers to the same deadlock at peak time.
 
 MySQL rolls back the victim. Match failed request IDs and provider retries to posted ledger entries and repayment references. Reconcile missing credits with the provider and review duplicate manual retries before reversing anything.
+
+## LP-103 · The missing kobo
+
+Repeating the same rounded split changed the total. Compute interest with decimal half-up rounding, then split in integer kobo. The final payment takes the remainder for principal and total. Changing the loan total to fit the schedule would change the agreement.
+
+The original seed had 535 active, 626 overdue and 327 closed schedules off by up to two kobo. Compare the sum of scheduled amounts with the signed total. For open loans reconcile payments to receipts, leave earlier installments intact and apply the difference to the final unpaid balance under lock. Review closed accounts separately and refund verified excess payments. Never reopen a closed loan over a rounding error.

@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js';
 import { addMonths, toDateString } from '../../lib/dates';
 import { fromKobo, roundMoney, toKobo } from '../../lib/money';
 import type { Instalment } from './loan.types';
@@ -18,7 +19,8 @@ export interface LoanTerms {
 }
 
 export function buildLoanTerms({ principal, tenureMonths, monthlyInterestRate, startDate }: LoanTermsInput): LoanTerms {
-  const interest = roundMoney(principal * monthlyInterestRate * tenureMonths);
+  const interest = new Decimal(principal).mul(monthlyInterestRate).mul(tenureMonths)
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
   const totalRepayable = roundMoney(principal + interest);
 
   return {
@@ -41,20 +43,25 @@ export function buildRepaymentSchedule({
   tenureMonths: number;
   startDate: Date;
 }): Instalment[] {
-  const totalKobo = toKobo(principal) + toKobo(interest);
-  const instalmentKobo = Math.round(totalKobo / tenureMonths);
-  const principalKobo = Math.round(toKobo(principal) / tenureMonths);
+  const share = (total: number, index: number) => {
+    const regular = Math.round(total / tenureMonths);
+    return index === tenureMonths - 1 ? total - regular * index : regular;
+  };
 
-  return Array.from({ length: tenureMonths }, (_, index) => ({
-    number: index + 1,
-    dueDate: toDateString(addMonths(startDate, index + 1)),
-    principal: fromKobo(principalKobo),
-    interest: fromKobo(instalmentKobo - principalKobo),
-    amount: fromKobo(instalmentKobo),
-    amountPaid: 0,
-    status: 'pending' as const,
-    paidAt: null,
-  }));
+  return Array.from({ length: tenureMonths }, (_, index) => {
+    const amount = share(toKobo(principal) + toKobo(interest), index);
+    const capital = share(toKobo(principal), index);
+    return {
+      number: index + 1,
+      dueDate: toDateString(addMonths(startDate, index + 1)),
+      principal: fromKobo(capital),
+      interest: fromKobo(amount - capital),
+      amount: fromKobo(amount),
+      amountPaid: 0,
+      status: 'pending' as const,
+      paidAt: null,
+    };
+  });
 }
 
 export function outstandingOnSchedule(schedule: Instalment[]): number {
