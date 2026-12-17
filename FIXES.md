@@ -42,3 +42,9 @@ Group active and overdue loans by user and investigate counts above one. Review 
 Requests had no deadline and the process kept every identity forever. Lending also checked only the email. Both paths now check phone and email in parallel with a 3.2 second cancellation deadline. Only the provider's explicit no-match response clears an identity. Fresh checks cost another lookup but avoid stale approvals across processes. A timeout that only stops waiting would still leave sockets open.
 
 Review loans approved from old results or with an unchecked phone. Compare decisions to historical blacklist data with Compliance. An outage now returns a retryable 503 and writes no loan or account.
+
+## LP-104 · Early arrears
+
+The API treated a due date as midnight UTC and the sweep compared it to the database wall clock. Origination also used the UTC date. Both paths now compare calendar dates in Africa/Lagos using the application clock. This keeps the sweep index usable and lets staging replay month-end without changing the database timezone.
+
+Recompute open statuses from the first unpaid due date. Check disbursements in the first Lagos hour against signed schedules. Correct early notices, reverse premature charges with Finance and reissue affected reports.
