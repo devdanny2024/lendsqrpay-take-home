@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -64,6 +64,7 @@ async function send<T>(path: string, options: RequestOptions, attempt: number): 
 }
 
 export const api = {
+  put: <T>(path: string, body: unknown) => send<T>(path, { method: 'PUT', body }, 0),
   get: <T>(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}) => send<T>(path, options, 0),
   post: <T>(path: string, body: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
     send<T>(path, { ...options, method: 'POST', body }, 0),

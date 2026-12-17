@@ -1,5 +1,6 @@
 'use client';
 
+import { Notifications } from '@/components/organisms/auto-repay';
 import { PageHeader } from '@/components/molecules/page-header';
 import { TransactionsList } from '@/components/organisms/transactions-list';
 import { WalletSummary } from '@/components/organisms/wallet-summary';
@@ -12,6 +13,7 @@ export default function HomePage() {
     <div className="grid gap-8">
       <PageHeader title={user ? `Hello, ${user.firstName}` : 'Hello'} description="Here is where your money stands today." />
       <WalletSummary />
+      <Notifications />
       <TransactionsList />
     </div>
   );

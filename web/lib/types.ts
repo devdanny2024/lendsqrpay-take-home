@@ -56,12 +56,30 @@ export interface Instalment {
   interest: number;
   amount: number;
   amountPaid: number;
+  lateFee?: number;
+  lateFeePaid?: number;
   status: 'pending' | 'partially_paid' | 'paid';
   paidAt: string | null;
   overdue: boolean;
 }
 
+export interface Plan {
+  enabled: boolean;
+  nextAttempt: { at: string; amount: number } | null;
+}
+
+export interface Attempt {
+  id: number;
+  loanId?: number;
+  scheduledAt: string;
+  amountCollected: number;
+  amountAttempted: number;
+  reason: string;
+  result: 'collected' | 'partial' | 'nothing_collected' | 'failed';
+}
+
 export interface LoanDetail extends LoanSummary {
+  autoRepay?: Plan;
   interestRate: number;
   interest: number;
   closedAt: string | null;

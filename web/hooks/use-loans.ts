@@ -45,7 +45,7 @@ export function useRepayLoan(loanId: number) {
     onSuccess: async ({ loan }) => {
       await client.cancelQueries({ queryKey: ['loan', loan.id] });
       client.setQueryData(['loan', loan.id], loan);
-      await Promise.all(['wallet', 'loans', 'transactions'].map(key =>
+      await Promise.all(['loan', 'wallet', 'loans', 'transactions'].map(key =>
         client.invalidateQueries({ queryKey: [key] }),
       ));
     },
