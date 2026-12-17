@@ -1,4 +1,6 @@
+import { accrueLocked } from '../../jobs/accrue-late-fees';
 import { db } from '../../db/knex';
+import { clock } from '../../lib/clock';
 import { isPastDue } from '../../lib/dates';
 import { logger } from '../../lib/logger';
 import { roundMoney } from '../../lib/money';
@@ -62,6 +64,7 @@ export async function processFundingEvent(payload: FundingWebhookPayload): Promi
       return 'credited';
     }
 
+    await accrueLocked(trx, overdueLoan, clock.now());
     const funded = await lockWalletById(wallet.id, trx);
     const arrears = roundMoney(
       parseSchedule(overdueLoan.schedule)

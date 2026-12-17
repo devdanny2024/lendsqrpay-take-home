@@ -11,7 +11,12 @@ const migrationConfig = {
 async function main(): Promise<void> {
   const command = process.argv[2] ?? 'latest';
 
-  if (command === 'latest') {
+  if (command === 'contract') {
+    await db.migrate.latest({
+      migrationSource: createMigrationSource(path.join(__dirname, 'migrations'), undefined, true),
+      tableName: 'knex_contract_migrations',
+    });
+  } else if (command === 'latest') {
     const [batch, applied] = await db.migrate.latest(migrationConfig);
     logger.info({ batch, applied }, 'migrations applied');
   } else if (command === 'rollback') {

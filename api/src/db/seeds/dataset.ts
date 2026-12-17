@@ -293,7 +293,7 @@ export function buildDataset(now: Date, seed = 20250611): SeedDataset {
       });
       paidKobo += kobo;
       lastPaidAt = payAt;
-      schedule[index] = { ...instalment, amountPaid: instalment.amount, status: 'paid', paidAt: new Date(payAt).toISOString() };
+      schedule[index] = { ...instalment, amountPaid: instalment.amount, interestPaid: instalment.interest, principalPaid: instalment.principal, status: 'paid', paidAt: new Date(payAt).toISOString() };
     }
 
     const nextDue = status === 'closed' ? null : (schedule[paidCount] as Instalment).dueDate;

@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { accrueLocked } from '../../jobs/accrue-late-fees';
 import { db } from '../../db/knex';
 import { clock } from '../../lib/clock';
 import { toDateString } from '../../lib/dates';
@@ -74,6 +75,7 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
       throw new BusinessRuleError('LOAN_CLOSED', 'This loan is already fully repaid');
     }
 
+    await accrueLocked(trx, loan, clock.now());
     const outstanding = roundMoney(loan.total_repayable - loan.amount_paid);
     if (input.amount > outstanding) {
       throw new BusinessRuleError('OVERPAYMENT', `You only owe NGN ${outstanding.toFixed(2)} on this loan`);

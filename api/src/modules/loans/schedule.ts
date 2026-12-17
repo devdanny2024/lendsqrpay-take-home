@@ -1,3 +1,4 @@
+import { splitPaid } from './allocation';
 import Decimal from 'decimal.js';
 import { addMonths, toDateString } from '../../lib/dates';
 import { fromKobo, roundMoney, toKobo } from '../../lib/money';
@@ -58,6 +59,10 @@ export function buildRepaymentSchedule({
       interest: fromKobo(amount - capital),
       amount: fromKobo(amount),
       amountPaid: 0,
+      lateFee: 0,
+      lateFeePaid: 0,
+      principalPaid: 0,
+      interestPaid: 0,
       status: 'pending' as const,
       paidAt: null,
     };
@@ -83,12 +88,12 @@ export function allocateRepayment(
     remaining = roundMoney(remaining - applied);
     const amountPaid = roundMoney(instalment.amountPaid + applied);
     const fullyPaid = amountPaid >= instalment.amount;
-    return {
+    return splitPaid({
       ...instalment,
       amountPaid,
       status: fullyPaid ? ('paid' as const) : ('partially_paid' as const),
       paidAt: fullyPaid ? paidAt.toISOString() : instalment.paidAt,
-    };
+    });
   });
 
   return { schedule: updated, allocated: roundMoney(amount - remaining) };

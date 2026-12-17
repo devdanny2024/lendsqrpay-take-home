@@ -2,7 +2,11 @@ import { db } from '../db/knex';
 import { logger } from '../lib/logger';
 import { markOverdueLoans } from './mark-overdue-loans';
 
+import { accrueLateFees } from './accrue-late-fees';
+
 const jobs: Record<string, () => Promise<unknown>> = {
+  'accrue-late-fees': accrueLateFees,
+  'migrate-schedules': () => accrueLateFees(true),
   'mark-overdue': markOverdueLoans,
 };
 

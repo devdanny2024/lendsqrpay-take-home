@@ -7,6 +7,11 @@ export interface Instalment {
   interest: number;
   amount: number;
   amountPaid: number;
+  lateFee?: number;
+  lateFeePaid?: number;
+  principalPaid?: number;
+  interestPaid?: number;
+  feeThrough?: string;
   status: InstalmentStatus;
   paidAt: string | null;
 }

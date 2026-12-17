@@ -1,10 +1,12 @@
 import { isPastDue, toDateString } from '../../lib/dates';
 import { roundMoney } from '../../lib/money';
 import type { Instalment, LoanRow } from './loan.types';
+import { splitPaid } from './allocation';
 import { clock } from '../../lib/clock';
 
 export function parseSchedule(schedule: LoanRow['schedule']): Instalment[] {
-  return typeof schedule === 'string' ? (JSON.parse(schedule) as Instalment[]) : schedule;
+  const rows = typeof schedule === 'string' ? (JSON.parse(schedule) as Instalment[]) : schedule;
+  return rows.map(splitPaid);
 }
 
 export function normaliseDate(value: string | Date | null): string | null {
