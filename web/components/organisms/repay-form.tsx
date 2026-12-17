@@ -36,7 +36,7 @@ export function RepayForm({ loan }: { loan: LoanDetail }) {
   };
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-5 rounded-2xl border p-6">
+    <form method="post" onSubmit={submit} noValidate className="grid gap-5 rounded-2xl border p-6">
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Make a repayment</h2>
         <p className="text-sm text-muted-foreground">Paid from your wallet balance.</p>

@@ -50,7 +50,7 @@ export function LoanApplicationForm() {
   );
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-6 rounded-2xl border p-6">
+    <form method="post" onSubmit={onSubmit} noValidate className="grid gap-6 rounded-2xl border p-6">
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Get a loan</h2>
         <p className="text-sm text-muted-foreground">Paid into your wallet instantly. 5% flat interest per month.</p>

@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/atoms/button';
@@ -20,10 +21,12 @@ type Values = z.infer<typeof schema>;
 export function LoginForm() {
   const signIn = useSignIn('login');
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: '', password: '' } });
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const { errors } = form.formState;
 
   return (
-    <form className="grid gap-5" onSubmit={form.handleSubmit((values) => signIn.mutate(values))} noValidate>
+    <form method="post" className="grid gap-5" onSubmit={form.handleSubmit((values) => signIn.mutate(values))} noValidate>
       <FormField id="email" label="Email" error={errors.email?.message}>
         <Input type="email" autoComplete="email" placeholder="you@example.com" {...form.register('email')} />
       </FormField>
@@ -35,7 +38,7 @@ export function LoginForm() {
           {signIn.error.message}
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={signIn.isPending} className="mt-1">
+      <Button type="submit" size="lg" disabled={!ready || signIn.isPending} className="mt-1">
         {signIn.isPending ? <Spinner /> : null}
         Sign in
       </Button>

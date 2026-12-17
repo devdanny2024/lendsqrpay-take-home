@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/atoms/button';
@@ -26,10 +27,12 @@ export function SignupForm() {
     resolver: zodResolver(schema),
     defaultValues: { firstName: '', lastName: '', email: '', phone: '', password: '' },
   });
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const { errors } = form.formState;
 
   return (
-    <form className="grid gap-5" onSubmit={form.handleSubmit((values) => signUp.mutate(values))} noValidate>
+    <form method="post" className="grid gap-5" onSubmit={form.handleSubmit((values) => signUp.mutate(values))} noValidate>
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField id="firstName" label="First name" error={errors.firstName?.message}>
           <Input autoComplete="given-name" {...form.register('firstName')} />
@@ -52,7 +55,7 @@ export function SignupForm() {
           {signUp.error.message}
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={signUp.isPending} className="mt-1">
+      <Button type="submit" size="lg" disabled={!ready || signUp.isPending} className="mt-1">
         {signUp.isPending ? <Spinner /> : null}
         Create account
       </Button>

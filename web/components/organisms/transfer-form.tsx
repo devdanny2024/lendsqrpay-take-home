@@ -55,7 +55,7 @@ export function TransferForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-6 rounded-2xl border p-6 sm:p-8">
+    <form method="post" onSubmit={onSubmit} noValidate className="grid gap-6 rounded-2xl border p-6 sm:p-8">
       <FormField id="accountNumber" label="Recipient account number" error={errors.accountNumber?.message}>
         <Input inputMode="numeric" maxLength={10} placeholder="10-digit LendsqrPay account" {...form.register('accountNumber')} />
       </FormField>
