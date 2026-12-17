@@ -3,6 +3,17 @@ import { allocateRepayment, buildLoanTerms, nextDueDate } from '../../src/module
 describe('buildLoanTerms', () => {
   const startDate = new Date('2025-03-10T09:00:00.000Z');
 
+  it.each([100000, 100000.01, 99999.99, 5000.10])('conserves every kobo on %i across all tenures', principal => {
+    for (let tenureMonths = 1; tenureMonths <= 6; tenureMonths++) {
+      const terms = buildLoanTerms({ principal, tenureMonths, monthlyInterestRate: 0.05, startDate });
+      for (const field of ['amount', 'principal', 'interest'] as const) {
+        const total = field === 'amount' ? terms.totalRepayable : terms[field];
+        expect(terms.schedule.reduce((sum, row) => sum + Math.round(row[field] * 100), 0))
+          .toBe(Math.round(total * 100));
+      }
+    }
+  });
+
   it('computes flat monthly interest', () => {
     const terms = buildLoanTerms({ principal: 100_000, tenureMonths: 4, monthlyInterestRate: 0.05, startDate });
     expect(terms.interest).toBe(20_000);
