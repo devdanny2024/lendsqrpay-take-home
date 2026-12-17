@@ -78,10 +78,13 @@ services:
       HOSTNAME: 0.0.0.0
     depends_on: [gateway]
   preview:
-    image: cloudflare/cloudflared:latest
+    build:
+      context: ./infra
+      dockerfile: Preview.Dockerfile
     restart: unless-stopped
     profiles: ["preview"]
-    command: ["tunnel","--no-autoupdate","--protocol","http2","--url","http://web:3000"]
+    volumes: ["preview-key:/keys"]
     depends_on: [web]
 volumes:
   mysql-data:
+  preview-key:
