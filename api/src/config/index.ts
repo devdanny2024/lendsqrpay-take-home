@@ -31,6 +31,10 @@ const schema = z.object({
 
 const env = schema.parse(process.env);
 
+if (env.NODE_ENV === 'production' && !env.JWT_SECRET) {
+  throw new Error('Set JWT_SECRET before running in production');
+}
+
 export const config = {
   env: env.NODE_ENV,
   isProduction: env.NODE_ENV === 'production',

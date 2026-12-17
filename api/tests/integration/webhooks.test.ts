@@ -17,6 +17,12 @@ const event = (accountNumber: string, reference: string, amount: number) => ({
   },
 });
 
+function signed(body: ReturnType<typeof event>) {
+  const raw = JSON.stringify(body);
+  const signature = 'sha512=' + createHmac('sha512', 'test-webhook-key').update(raw).digest('hex');
+  return request(app).post('/webhooks/funding').type('json').set('X-Provider-Signature', signature).send(raw);
+}
+
 describe('POST /webhooks/funding', () => {
   beforeEach(resetDatabase);
   afterAll(closeConnections);
@@ -37,8 +43,8 @@ describe('POST /webhooks/funding', () => {
   it('credits the wallet once per provider reference', async () => {
     const owner = await createUserWithWallet(0);
 
-    const first = await request(app).post('/webhooks/funding').send(event(owner.accountNumber, 'COL-100001', 15_000));
-    const replay = await request(app).post('/webhooks/funding').send(event(owner.accountNumber, 'COL-100001', 15_000));
+    const first = await signed(event(owner.accountNumber, 'COL-100001', 15_000));
+    const replay = await signed(event(owner.accountNumber, 'COL-100001', 15_000));
 
     expect(first.body.outcome).toBe('credited');
     expect(replay.body.outcome).toBe('duplicate');
@@ -46,7 +52,7 @@ describe('POST /webhooks/funding', () => {
   });
 
   it('ignores events for unknown accounts', async () => {
-    const res = await request(app).post('/webhooks/funding').send(event('9000000000', 'COL-100002', 1_000));
+    const res = await signed(event('9000000000', 'COL-100002', 1_000));
     expect(res.body.outcome).toBe('unknown_account');
   });
 });

@@ -31,6 +31,11 @@ export function createApp() {
   app.use(helmet());
   app.use(cors({ origin: config.corsOrigins, credentials: true }));
   app.use(compression());
+  app.use('/webhooks', express.json({
+    limit: '100kb',
+    inflate: false,
+    verify: (req, _res, body) => { (req as express.Request).rawBody = body; },
+  }));
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/health', healthRouter);

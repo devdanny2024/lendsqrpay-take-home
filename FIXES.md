@@ -74,3 +74,7 @@ Every detail page shared one query key, and a repayment left cached balances unt
 Clear cached data on sign-in. This was a display issue. Review any repeated payments made while the balance looked stale against the ledger.
 
 All ten tickets have regression coverage. The repair steps above describe production follow-up, not writes to customer accounts.
+
+## Funding signatures
+
+The funding route accepted unsigned bodies. It now verifies the provider's SHA-512 HMAC against the original bytes before processing a credit. Serializing parsed JSON would change the signed bytes. Match past credits against the provider's settlement report, review unmatched references and rotate any shared default secrets before deployment.
