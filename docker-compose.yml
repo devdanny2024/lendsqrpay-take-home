@@ -3,6 +3,9 @@ name: lendsqrpay
 x-api-env: &api-env
   NODE_ENV: development
   LOG_LEVEL: info
+  AUTO_REPAY_ENABLED: ${AUTO_REPAY_ENABLED:-false}
+  CLOCK_START: ${CLOCK_START:-}
+  PROVIDER_WEBHOOK_SECRET: ${PROVIDER_WEBHOOK_SECRET:-}
   DB_HOST: mysql
   DB_USER: lendsqrpay
   DB_PASSWORD: lendsqrpay

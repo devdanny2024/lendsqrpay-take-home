@@ -1,3 +1,4 @@
+import { nextSlot, preview, type Plan } from '../auto-repay/plan';
 import { config } from '../../config';
 import { db } from '../../db/knex';
 import { checkKarma } from '../../integrations/adjutor/karma.client';
@@ -23,7 +24,11 @@ export async function getLoan(user: AuthenticatedUser, loanId: number) {
   if (!loan) {
     throw new NotFoundError('Loan');
   }
-  return presentLoanDetail(loan);
+  const detail = presentLoanDetail(loan);
+  if (!config.autoRepay) return detail;
+  const plan = await db<Plan>('auto_repay').where({ loan_id: loan.id }).first();
+  const next = plan?.enabled ? plan.next_at : nextSlot(loan, clock.now());
+  return { ...detail, autoRepay: { enabled: Boolean(plan?.enabled), nextAttempt: preview(loan, next) } };
 }
 
 export async function applyForLoan(user: AuthenticatedUser, input: ApplyForLoanInput) {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  AUTO_REPAY_ENABLED: z.string().optional(),
   PORT: z.coerce.number().int().positive().default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
@@ -37,6 +38,7 @@ if (env.NODE_ENV === 'production' && !env.JWT_SECRET) {
 
 export const config = {
   env: env.NODE_ENV,
+  autoRepay: env.AUTO_REPAY_ENABLED === 'true',
   isProduction: env.NODE_ENV === 'production',
   isTest: env.NODE_ENV === 'test',
   port: env.PORT,

@@ -7,6 +7,7 @@ import { config } from './config';
 import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { requestContext } from './middleware/request-context';
+import { autoRouter } from './modules/auto-repay/routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { loanRouter } from './modules/loans/loan.routes';
@@ -41,6 +42,7 @@ export function createApp() {
   app.use('/health', healthRouter);
   app.use('/auth', authRouter);
   app.use('/wallet', walletRouter);
+  if (config.autoRepay) app.use(autoRouter);
   app.use('/loans', loanRouter);
   app.use('/webhooks', webhookRouter);
 

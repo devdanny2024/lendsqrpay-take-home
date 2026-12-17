@@ -3,7 +3,8 @@ import { accrueLocked } from '../../jobs/accrue-late-fees';
 import { db } from '../../db/knex';
 import { clock } from '../../lib/clock';
 import { toDateString } from '../../lib/dates';
-import { BusinessRuleError, NotFoundError } from '../../lib/errors';
+import { nextSlot, type Plan } from '../auto-repay/plan';
+import { BusinessRuleError, ConflictError, NotFoundError } from '../../lib/errors';
 import { generateReference } from '../../lib/ids';
 import { roundMoney } from '../../lib/money';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -22,8 +23,9 @@ export async function settleLoan(
   wallet: WalletRow,
   amount: number,
   source: RepaymentSource,
+  paidAt = clock.now(),
+  afterDebit?: () => Promise<void>,
 ): Promise<string> {
-  const paidAt = clock.now();
   const { schedule } = allocateRepayment(parseSchedule(loan.schedule), amount, paidAt);
   const amountPaid = roundMoney(loan.amount_paid + amount);
   const fullyRepaid = amountPaid >= loan.total_repayable;
@@ -44,6 +46,7 @@ export async function settleLoan(
     ],
     trx,
   );
+  await afterDebit?.();
   await trx('repayments').insert({ reference, loan_id: loan.id, wallet_id: wallet.id, amount, source });
 
   const today = toDateString(paidAt);
@@ -58,10 +61,13 @@ export async function settleLoan(
       closed_at: fullyRepaid ? paidAt : null,
     });
 
+  Object.assign(loan, { amount_paid: amountPaid, schedule, status, next_due_date: upcoming });
   return reference;
 }
 
 export async function repayLoan(user: AuthenticatedUser, loanId: number, input: RepaymentInput) {
+  const seen = await db('loans').where({ id: loanId, user_id: user.id }).first('amount_paid');
+  if (!seen) throw new NotFoundError('Loan');
   return db.transaction(async (trx) => {
     const wallet = await lockWalletById(user.walletId, trx);
     if (!wallet) {
@@ -70,6 +76,9 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
     const loan = await trx<LoanRow>('loans').where({ id: loanId, user_id: user.id, wallet_id: wallet.id }).forUpdate().first();
     if (!loan) {
       throw new NotFoundError('Loan');
+    }
+    if (loan.amount_paid !== seen.amount_paid) {
+      throw new ConflictError('LOAN_CHANGED', 'Another payment completed. Check the new amount before paying.');
     }
     if (loan.status === 'closed') {
       throw new BusinessRuleError('LOAN_CLOSED', 'This loan is already fully repaid');
@@ -86,6 +95,11 @@ export async function repayLoan(user: AuthenticatedUser, loanId: number, input: 
     }
 
     const reference = await settleLoan(trx, loan, wallet, input.amount, 'manual');
+    const plan = await trx<Plan>('auto_repay').where({ loan_id: loan.id }).first();
+    if (plan?.enabled && plan.next_at && (!loan.next_due_date || String(loan.next_due_date) > toDateString(plan.next_at))) {
+      const next = nextSlot(loan, clock.now());
+      await trx('auto_repay').where({ loan_id: loan.id }).update({ enabled: Boolean(next), next_at: next });
+    }
     const updated = await trx<LoanRow>('loans').where({ id: loan.id }).first();
     return { reference, amount: input.amount, loan: presentLoanDetail(updated as LoanRow) };
   });

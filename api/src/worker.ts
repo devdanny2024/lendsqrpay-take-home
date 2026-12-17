@@ -1,37 +1,48 @@
 import { config } from './config';
 import { db } from './db/knex';
-import { logger } from './lib/logger';
 import { accrueLateFees } from './jobs/accrue-late-fees';
 import { markOverdueLoans } from './jobs/mark-overdue-loans';
+import { logger } from './lib/logger';
+import { runAutoRepay } from './modules/auto-repay/worker';
 
-async function sweep(): Promise<void> {
-  try {
-    await markOverdueLoans();
-    await accrueLateFees();
-  } catch (error) {
-    logger.error({ err: error }, 'overdue sweep failed');
+const running = new Set<Promise<void>>();
+const timers: NodeJS.Timeout[] = [];
+
+function schedule(name: string, job: () => Promise<unknown>, interval: number) {
+  let busy = false;
+  function tick() {
+    if (busy) return;
+    busy = true;
+    const run = job()
+      .then(result => { if (result) logger.info({ name, result }, 'job finished'); })
+      .catch(err => logger.error({ err, name }, 'job failed'))
+      .finally(() => {
+        busy = false;
+        running.delete(run);
+      });
+    running.add(run);
   }
+  tick();
+  timers.push(setInterval(tick, interval));
 }
 
-async function main(): Promise<void> {
+async function main() {
   await db.raw('SELECT 1');
-  logger.info({ intervalMs: config.jobs.overdueSweepIntervalMs }, 'worker started');
+  if (config.autoRepay) schedule('auto-repay', runAutoRepay, 5000);
+  schedule('overdue', markOverdueLoans, config.jobs.overdueSweepIntervalMs);
+  schedule('fees', accrueLateFees, config.jobs.overdueSweepIntervalMs);
+  logger.info({ autoRepay: config.autoRepay }, 'worker started');
 
-  await sweep();
-  const timer = setInterval(sweep, config.jobs.overdueSweepIntervalMs);
-
-  const shutdown = async (signal: string) => {
-    logger.info({ signal }, 'worker shutting down');
-    clearInterval(timer);
+  const shutdown = async () => {
+    timers.forEach(timer => clearInterval(timer));
+    await Promise.allSettled(running);
     await db.destroy();
-    process.exit(0);
   };
-
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
-  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.once('SIGTERM', () => void shutdown());
+  process.once('SIGINT', () => void shutdown());
 }
 
-main().catch((error) => {
-  logger.fatal({ err: error }, 'worker failed to start');
+main().catch(err => {
+  logger.fatal({ err }, 'worker failed to start');
   process.exit(1);
 });
