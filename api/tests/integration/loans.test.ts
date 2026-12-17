@@ -2,6 +2,7 @@ import request from 'supertest';
 import { vi } from 'vitest';
 import { createApp } from '../../src/app';
 import { db } from '../../src/db/knex';
+import { processFundingEvent } from '../../src/modules/webhooks/funding.service';
 import { clock } from '../../src/lib/clock';
 import { markOverdueLoans } from '../../src/jobs/mark-overdue-loans';
 import { closeConnections, createUserWithWallet, resetDatabase, walletBalance } from '../helpers/factories';
@@ -123,6 +124,41 @@ describe('loans', () => {
       expect(await markOverdueLoans()).toBe(1);
     } finally {
       clock.unfreeze();
+    }
+  });
+
+  it('can repay while a salary lands without losing a credit', async () => {
+    const { token, user, accountNumber } = await createUserWithWallet();
+    const loan = await request(app).post('/loans').set('Authorization', `Bearer ${token}`)
+      .send({ principal: 30000, tenureMonths: 2 });
+    const id = loan.body.data.id;
+    const [repayment] = await Promise.all([
+      request(app).post(`/loans/${id}/repayments`).set('Authorization', `Bearer ${token}`).send({ amount: 500 }),
+      processFundingEvent({ event: 'collection.successful', data: {
+        accountNumber, reference: 'SALARY-1', amount: 5000, currency: 'NGN', paidAt: clock.now().toISOString(),
+      } }),
+    ]);
+    expect(repayment.status).toBe(201);
+    expect(await walletBalance(user.walletId)).toBe(34500);
+    expect(await db('repayments')).toHaveLength(1);
+  });
+
+  it('locks the wallet before the loan just like a salary credit', async () => {
+    const { token } = await createUserWithWallet();
+    const loan = await request(app).post('/loans').set('Authorization', `Bearer ${token}`)
+      .send({ principal: 30000, tenureMonths: 2 });
+    const locked: string[] = [];
+    const observe = ({ sql }: { sql: string }) => {
+      if (/for update/i.test(sql)) locked.push(sql);
+    };
+    db.on('query', observe);
+    try {
+      await request(app).post(`/loans/${loan.body.data.id}/repayments`)
+        .set('Authorization', `Bearer ${token}`).send({ amount: 1000 }).expect(201);
+      expect(locked[0]).toContain('wallets');
+      expect(locked[1]).toContain('loans');
+    } finally {
+      db.off('query', observe);
     }
   });
 
