@@ -65,6 +65,34 @@ describe('wallet endpoints', () => {
     expect(res.status).toBe(422);
   });
 
+  it('uses a fixed number of queries for a full page of counterparties', async () => {
+    const { user, token } = await createUserWithWallet();
+    const other = await createUserWithWallet();
+    await db('ledger_entries').insert(Array.from({ length: 100 }, (_, i) => ({
+      wallet_id: user.walletId, counterparty_wallet_id: other.user.walletId,
+      amount: 200, direction: 'credit', category: 'transfer_in', reference: 'IN-' + i,
+    })));
+    const sql: string[] = [];
+    const watch = (q: { sql: string }) => { sql.push(q.sql); };
+    db.on('query', watch);
+    try {
+      const res = await request(app).get('/wallet/transactions?page=2&limit=50')
+        .set('Authorization', `Bearer ${token}`).expect(200);
+      expect(res.body.meta).toEqual({ page: 2, limit: 50, total: 100, pages: 2 });
+      expect(res.body.data[0].counterparty.accountNumber).toBe(other.accountNumber);
+      expect(sql.length).toBeLessThanOrEqual(3);
+    } finally {
+      db.off('query', watch);
+    }
+  });
+
+  it('indexes wallet history in display order', async () => {
+    const [indexes] = await db.raw('SHOW INDEX FROM ledger_entries');
+    const cols = indexes.filter((i: any) => i.Key_name === 'idx_wallet_history')
+      .map((i: any) => i.Column_name);
+    expect(cols).toEqual(['wallet_id', 'created_at', 'id']);
+  });
+
   it('rejects requests without a token', async () => {
     const res = await request(app).get('/wallet/transactions');
     expect(res.status).toBe(401);
