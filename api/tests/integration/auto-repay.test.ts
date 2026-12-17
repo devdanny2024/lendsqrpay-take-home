@@ -54,6 +54,28 @@ it('lets only one of two workers debit and notifies only the owner', async () =>
   expect((await request(app).get('/notifications').set('Authorization', auth)).body.data).toHaveLength(1);
 });
 
+it('quotes the next morning including the fee and does not retry that afternoon', async () => {
+  const { auth, attempts } = await arrange(0);
+  now('01T19:00');
+  await runAutoRepay();
+  const detail = await request(app).get('/loans/1').set('Authorization', auth);
+  expect(detail.body.data.autoRepay.nextAttempt).toEqual({ at: '2026-04-02T07:00:00.000Z', amount: 5525 });
+  now('02T07:00');
+  await runAutoRepay();
+  now('02T13:00');
+  await runAutoRepay();
+  expect((await attempts()).body.data).toHaveLength(2);
+});
+
+it('skips a cleared installment if the manual payment wins', async () => {
+  const { user, attempts } = await arrange(20000);
+  now('01T07:00');
+  await repayLoan(user, 1, { amount: 5500 });
+  await runAutoRepay();
+  expect(await walletBalance(user.walletId)).toBe(14500);
+  expect((await attempts()).body.data).toHaveLength(0);
+});
+
 it('takes a partial payment, retries twice, then collects the next morning with fees', async () => {
   const { user, attempts } = await arrange(1500);
   for (const time of ['01T07:00', '01T13:00', '01T19:00']) {
