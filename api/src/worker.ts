@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { config } from './config';
 import { db } from './db/knex';
 import { accrueLateFees } from './jobs/accrue-late-fees';
@@ -28,6 +29,13 @@ function schedule(name: string, job: () => Promise<unknown>, interval: number) {
 
 async function main() {
   await db.raw('SELECT 1');
+  if (process.env.WORKER_HEARTBEAT) {
+    const file = process.env.WORKER_HEARTBEAT;
+    schedule('heartbeat', async () => {
+      await db.raw('SELECT 1');
+      await writeFile(file, 'ready');
+    }, 15000);
+  }
   if (config.autoRepay) schedule('auto-repay', runAutoRepay, 5000);
   schedule('overdue', markOverdueLoans, config.jobs.overdueSweepIntervalMs);
   schedule('fees', accrueLateFees, config.jobs.overdueSweepIntervalMs);
