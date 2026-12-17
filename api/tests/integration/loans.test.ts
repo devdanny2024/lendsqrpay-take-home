@@ -20,6 +20,19 @@ describe('loans', () => {
   beforeEach(resetDatabase);
   afterAll(closeConnections);
 
+  it('disburses only once when approvals queue behind a busy wallet', async () => {
+    const { token, user } = await createUserWithWallet();
+    const blocker = await db.transaction();
+    await blocker('wallets').where({ id: user.walletId }).forUpdate();
+    const pending = Array.from({ length: 4 }, () => request(app).post('/loans')
+      .set('Authorization', `Bearer ${token}`).send({ principal: 20000, tenureMonths: 2 }).then(r => r.status));
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await blocker.rollback();
+    expect((await Promise.all(pending)).sort()).toEqual([201, 409, 409, 409]);
+    expect(await walletBalance(user.walletId)).toBe(20000);
+    expect(await db('ledger_entries')).toHaveLength(1);
+  });
+
   it('disburses an approved loan into the wallet', async () => {
     const borrower = await createUserWithWallet(0);
 
