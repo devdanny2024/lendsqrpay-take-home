@@ -17,6 +17,12 @@ Start with the demo borrower's open loan. The confirmation shows the next debit 
 
 The seed intentionally contains historical incidents. See `FIXES.md` for the reconciliation query and repair decisions. `DESIGN.md` covers a rolling deploy and payment recovery. All accounts and funds are synthetic. Use demo credentials only on a shared preview.
 
+## Try the API in Postman
+
+Import `LendsqrPay.postman_collection.json` and run the requests in order with cookies enabled. The first request signs in as the second demo borrower. The remaining checks use that session to read the wallet, transactions, loan schedule, collection attempts and notifications. If the preview moves, update `baseUrl` to the new HTTPS origin.
+
+The final request changes Auto-repay only if you set `allowChanges` to `true`. Check the loan ID and the desired `enabled` value before using it on a test account.
+
 ## Quick start
 
 You need Docker with Compose v2.

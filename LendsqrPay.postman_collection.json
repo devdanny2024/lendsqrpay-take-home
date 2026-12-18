@@ -1,0 +1,275 @@
+{
+  "info": {
+    "name": "LendsqrPay | Borrower dashboard",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run the collection in order with cookies enabled. Only use seeded accounts. The first request signs in through the Next.js proxy. If the temporary hostname changes, replace baseUrl. To change a test loan, set allowChanges to true and enabled to true or false, then send the final request. Leave allowChanges off for read-only review."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://quiet-deer-2dc9caa8.tunnl.gg",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "tunde@lendsqrpay.test",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "Password123!",
+      "type": "string"
+    },
+    {
+      "key": "loanId",
+      "value": "3",
+      "type": "string"
+    },
+    {
+      "key": "allowChanges",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "enabled",
+      "value": "false",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Sign in with a seeded account",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/session",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"mode\": \"login\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Signed in', () => pm.expect(result.email).to.equal(pm.variables.get('email')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Check session",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/session",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Session cookie works', () => pm.expect(result.walletId).to.exist);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Wallet balance",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/wallet",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Wallet uses naira', () => pm.expect(result.currency).to.equal('NGN'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Transaction page",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/wallet/transactions?page=1&limit=10&sort=desc",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Mobile pagination', () => {",
+              "  pm.expect(meta).to.include.keys('page','limit','total','pages');",
+              "  pm.expect(result.length).to.be.at.most(10);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Choose an open loan if available",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/loans",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "const loan = result.find(row => row.status !== 'closed') || result[0];",
+              "pm.test('Seeded loan found', () => pm.expect(loan).to.exist);",
+              "if (loan) pm.collectionVariables.set('loanId', String(loan.id));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Loan schedule and fees",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/loans/{{loanId}}",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Schedule includes fee allocation', () => {",
+              "  pm.expect(result.schedule[0]).to.include.keys('lateFee','lateFeePaid','interestPaid','principalPaid');",
+              "  pm.expect(result.outstanding).to.be.at.least(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auto-repay history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/loans/{{loanId}}/auto-repay/attempts",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Timeline is a list', () => pm.expect(result).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Borrower notifications",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/backend/notifications",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Notifications are a list', () => pm.expect(result).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Change Auto-repay on a test loan only",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/backend/loans/{{loanId}}/auto-repay",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enabled\": {{enabled}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.variables.get('allowChanges') !== 'true') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request succeeded', () => pm.response.to.have.status(200));",
+              "const { data: result, meta } = pm.response.json();",
+              "pm.test('Saved preference', () => pm.expect(result.enabled).to.equal(JSON.parse(pm.variables.get('enabled'))));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
